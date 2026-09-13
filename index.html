@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Nova View</title>
+<script>
+  // Captura o beforeinstallprompt o quanto antes — antes de qualquer lib
+  // pesada carregar — pra não perder o evento numa corrida de carregamento.
+  window.__nvInstallPrompt = null;
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    window.__nvInstallPrompt = event;
+    document.dispatchEvent(new Event('nv-install-available'));
+  });
+  window.addEventListener('appinstalled', () => {
+    document.dispatchEvent(new Event('nv-install-done'));
+  });
+</script>
+<meta name="description" content="Visualize e converta PDF, Excel e Word direto no navegador.">
+<meta name="theme-color" content="#0B1330">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="apple-touch-icon" href="logo.png">
+
+<link rel="manifest" href="manifest.webmanifest">
+
+
+
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Nova View">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="vendor/pdf.min.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="vendor/mammoth.browser.min.js"></script>
+<script src="vendor/index.umd.js"></script>
+<script src="vendor/html2pdf.bundle.min.js"></script>
+
+
+<style>
+  :root{
+    --bg: #0B1330;
+    --panel: #121B3D;
+    --panel-border: #223163;
+    --paper: #F5F8FC;
+    --paper-border: #DCE6F5;
+    --accent: #29B6F6;
+    --accent-dim: #1E88C7;
+    --text: #E7ECF7;
+    --text-muted: #8894B3;
+    --ink: #16213D;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Inter',sans-serif;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+  header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:10px;
+    padding:16px 28px;
+    padding-top:calc(16px + env(safe-area-inset-top));
+    padding-left:calc(28px + env(safe-area-inset-left));
+    padding-right:calc(28px + env(safe-area-inset-right));
+    border-bottom:1px solid var(--panel-border);
+    flex-shrink:0;
+  }
+  header h1{
+    font-family:'Source Serif 4', serif;
+    font-weight:600;
+    font-size:1.35rem;
+    margin:0;
+    letter-spacing:0.2px;
+  }
+  header h1 span{ color: var(--accent); }
+  .net-status{
+    display:none;
+    align-items:center;
+    gap:6px;
+    font-size:0.78rem;
+    color:#E0B368;
+    background:rgba(224,179,104,0.12);
+    border:1px solid rgba(224,179,104,0.35);
+    padding:5px 12px;
+    border-radius:20px;
+    margin-left:14px;
+  }
+  .net-status.show{ display:inline-flex; }
+  .net-status .dot{
+    width:7px; height:7px;
+    border-radius:50%;
+    background:#E0B368;
+    flex-shrink:0;
+  }
+  header .title-row{ display:flex; align-items:center; }
+  #addBtn{
+    background:var(--accent);
+    color:#04101F;
+    border:none;
+    padding:10px 18px;
+    border-radius:7px;
+    font-weight:600;
+    font-size:0.9rem;
+    cursor:pointer;
+    transition:background .15s ease;
+  }
+  #addBtn:hover{ background:#5CCBFF; }
+  #fileInput{ display:none; }
+  header .actions{ display:flex; gap:10px; }
+  #driveBtn{
+    background:transparent;
+    color:var(--text);
+    border:1px solid var(--panel-border);
+    padding:10px 16px;
+    border-radius:7px;
+    font-weight:500;
+    font-size:0.9rem;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    transition:border-color .15s ease, background .15s ease;
+  }
+  #driveBtn:hover{ border-color:var(--accent-dim); background:#1A2550; }
+  #driveBtn svg{ flex-shrink:0; }
+
+  #installBtn{
+    display:none;
+    background:transparent;
+    color:var(--accent);
+    border:1px solid var(--accent-dim);
+    padding:10px 16px;
+    border-radius:7px;
+    font-weight:600;
+    font-size:0.9rem;
+    cursor:pointer;
+    align-items:center;
+    gap:8px;
+    transition:background .15s ease, color .15s ease;
+  }
+  #installBtn.show{ display:flex; }
+  #installBtn:hover{ background:var(--accent); color:#04101F; }
+  #installBtn svg{ flex-shrink:0; }
+
+  .toast{
+    position:fixed;
+    bottom:24px;
+    left:50%;
+    transform:translateX(-50%);
+    background:#1A2550;
+    border:1px solid var(--panel-border);
+    color:var(--text);
+    padding:12px 20px;
+    border-radius:8px;
+    font-size:0.85rem;
+    max-width:420px;
+    text-align:center;
+    box-shadow:0 10px 30px rgba(0,0,0,0.4);
+    z-index:50;
+  }
+  .toast a{ color:var(--accent); }
+
+  .layout{
+    display:flex;
+    flex:1;
+    min-height:0;
+  }
+
+  aside{
+    width:270px;
+    flex-shrink:0;
+    min-height:0;
+    background:var(--panel);
+    border-right:1px solid var(--panel-border);
+    overflow-y:auto;
+    padding:14px;
+  }
+  aside .empty-hint{
+    color:var(--text-muted);
+    font-size:0.85rem;
+    line-height:1.5;
+    padding:18px 6px;
+    border:1px dashed var(--panel-border);
+    border-radius:8px;
+    text-align:center;
+  }
+  .file-card{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:10px 10px;
+    border-radius:8px;
+    cursor:pointer;
+    margin-bottom:4px;
+    border:1px solid transparent;
+    transition:background .12s ease, border-color .12s ease;
+  }
+  .file-card:hover{ background:#1A2550; }
+  .file-card.active{
+    background:#1A2550;
+    border-color:var(--accent-dim);
+  }
+  .badge{
+    width:34px; height:34px;
+    border-radius:6px;
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Source Serif 4', serif;
+    font-weight:600;
+    font-size:0.85rem;
+    flex-shrink:0;
+    color:#04101F;
+  }
+  .badge.pdf{ background:#E8A96B; }
+  .badge.xlsx{ background:#6FBF8E; }
+  .badge.docx{ background:#9B8CF5; }
+  .file-meta{ min-width:0; }
+  .file-name{
+    font-size:0.85rem;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .file-type{
+    font-size:0.72rem;
+    color:var(--text-muted);
+  }
+  .remove-x{
+    margin-left:auto;
+    color:var(--text-muted);
+    font-size:1.1rem;
+    padding:2px 6px;
+    border-radius:4px;
+    flex-shrink:0;
+  }
+  .remove-x:hover{ color:#E88; background:#3a2a2a; }
+
+  main{
+    flex:1;
+    min-width:0;
+    min-height:0;
+    overflow-y:auto;
+    overflow-x:hidden;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:32px 24px 60px;
+  }
+  .dropzone{
+    margin:auto;
+    text-align:center;
+    color:var(--text-muted);
+    max-width:420px;
+  }
+  .dropzone .big{
+    font-family:'Source Serif 4', serif;
+    font-size:1.6rem;
+    color:var(--text);
+    margin-bottom:10px;
+  }
+  .dropzone.drag-over{
+    outline:2px dashed var(--accent);
+    outline-offset:8px;
+    border-radius:10px;
+  }
+
+  .viewer-toolbar{
+    width:100%;
+    max-width:850px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-bottom:14px;
+    color:var(--text-muted);
+    font-size:0.85rem;
+  }
+  .viewer-toolbar .title{
+    color:var(--text);
+    font-family:'Source Serif 4', serif;
+    font-size:1.1rem;
+  }
+  .toolbar-controls{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .toolbar-controls button{
+    background:var(--panel);
+    border:1px solid var(--panel-border);
+    color:var(--text);
+    padding:6px 12px;
+    border-radius:6px;
+    cursor:pointer;
+    font-size:0.85rem;
+  }
+  .toolbar-controls button:hover{ border-color:var(--accent-dim); }
+  .toolbar-controls button:disabled{ opacity:0.4; cursor:default; }
+
+  .convert-group{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    padding-left:10px;
+    margin-left:2px;
+    border-left:1px solid var(--panel-border);
+  }
+  .convert-group select{
+    background:var(--panel);
+    border:1px solid var(--panel-border);
+    color:var(--text);
+    padding:6px 8px;
+    border-radius:6px;
+    font-size:0.85rem;
+  }
+  .convert-group button{
+    background:var(--accent);
+    color:#04101F;
+    border:none;
+    font-weight:600;
+    padding:7px 14px;
+    border-radius:6px;
+    cursor:pointer;
+    font-size:0.85rem;
+  }
+  .convert-group button:hover{ background:#5CCBFF; }
+  .convert-group button:disabled{ opacity:0.5; cursor:default; background:var(--panel); color:var(--text-muted); }
+
+  .paper{
+    background:var(--paper);
+    color:var(--ink);
+    width:100%;
+    max-width:850px;
+    border-radius:4px;
+    border:1px solid var(--paper-border);
+    box-shadow:0 20px 40px -20px rgba(0,0,0,0.5);
+    padding:0;
+    overflow:hidden;
+  }
+  .pdf-page-wrap{ display:flex; justify-content:center; padding:20px; }
+  .pdf-page-wrap canvas{ max-width:100%; height:auto; box-shadow:0 2px 10px rgba(0,0,0,0.15); }
+
+  .docx-content{ padding:48px 56px; line-height:1.65; font-size:0.98rem; }
+  .docx-content img{ max-width:100%; }
+  .docx-content table{ border-collapse:collapse; margin:12px 0; }
+  .docx-content td, .docx-content th{ border:1px solid #cfc9b8; padding:6px 10px; }
+
+  .sheet-tabs{
+    display:flex;
+    gap:2px;
+    background:#EDE9DD;
+    border-bottom:1px solid var(--paper-border);
+    padding:0 8px;
+    overflow-x:auto;
+  }
+  .sheet-tab{
+    padding:9px 16px;
+    font-size:0.82rem;
+    cursor:pointer;
+    color:#6b6455;
+    border-bottom:2px solid transparent;
+    white-space:nowrap;
+  }
+  .sheet-tab.active{
+    color:var(--ink);
+    border-bottom-color:var(--accent-dim);
+    font-weight:600;
+  }
+  .sheet-table-wrap{ overflow:auto; max-height:70vh; }
+  table.xlsx-table{ border-collapse:collapse; width:100%; font-size:0.83rem; }
+  table.xlsx-table td, table.xlsx-table th{
+    border:1px solid #e4e0d5;
+    padding:5px 9px;
+    white-space:nowrap;
+  }
+  table.xlsx-table tr:nth-child(even){ background:#FBFAF6; }
+
+  .loading{ color:var(--text-muted); padding:40px; text-align:center; }
+  .error-box{
+    color:#E8A0A0;
+    padding:40px;
+    text-align:center;
+    max-width:420px;
+  }
+
+  aside, main, .sheet-table-wrap{ -webkit-overflow-scrolling:touch; }
+
+  /* ---------------- Responsivo ---------------- */
+  @media (max-width: 760px){
+    header{
+      padding:12px 16px;
+      padding-top:calc(12px + env(safe-area-inset-top));
+      padding-left:calc(16px + env(safe-area-inset-left));
+      padding-right:calc(16px + env(safe-area-inset-right));
+    }
+    header h1{ font-size:1.1rem; }
+    header .title-row{ flex:1 1 auto; min-width:0; }
+    header .actions{ flex:1 1 100%; }
+    #driveBtn, #addBtn, #installBtn{ flex:1; justify-content:center; padding:10px 12px; font-size:0.85rem; }
+
+    .layout{ flex-direction:column; }
+    aside{
+      width:100%;
+      max-height:132px;
+      flex-shrink:0;
+      display:flex;
+      flex-direction:row;
+      align-items:flex-start;
+      overflow-x:auto;
+      overflow-y:hidden;
+      border-right:none;
+      border-bottom:1px solid var(--panel-border);
+      padding:12px;
+      gap:8px;
+    }
+    aside .empty-hint{
+      flex-shrink:0;
+      white-space:nowrap;
+      padding:14px 18px;
+    }
+    .file-card{
+      flex-shrink:0;
+      width:150px;
+      margin-bottom:0;
+    }
+
+    main{ padding:20px 16px 40px; }
+    .viewer-toolbar{ font-size:0.8rem; }
+    .docx-content{ padding:22px 18px; font-size:0.92rem; }
+    .paper{ border-radius:0; }
+
+    .toast{
+      left:16px;
+      right:16px;
+      bottom:calc(16px + env(safe-area-inset-bottom));
+      transform:none;
+      max-width:none;
+    }
+  }
+
+  @media (max-width: 420px){
+    header h1{ font-size:1rem; }
+    .net-status{ font-size:0.7rem; padding:4px 9px; margin-left:8px; }
+    .drive-label{ display:none; }
+    #driveBtn, #installBtn{ padding:10px; }
+    #driveBtn svg, #installBtn svg{ margin:0 auto; }
+    .file-card{ width:128px; }
+    .convert-group select{ font-size:0.8rem; }
+  }
+
+  :focus-visible{outline:3px solid var(--accent);outline-offset:3px;}
+  .drag-over{outline:3px dashed var(--accent);outline-offset:-8px;}
+  .pdf-page-wrap{overflow:auto;justify-content:flex-start;}
+  #pdfCanvas{max-width:none;flex-shrink:0;margin:auto;}
+  .sheet-tabs{overflow-x:auto;}
+  .docx-content img{max-width:100%;height:auto;}
+  .dropzone{background:radial-gradient(ellipse at top,rgba(41,182,246,.09),transparent 70%);}
+  .dropzone .big{font-size:clamp(1.4rem,3vw,2.2rem);}
+  .file-card.active{box-shadow:inset 3px 0 var(--accent);}
+  .viewer-toolbar{gap:16px;}
+  button{min-height:36px;}
+  .remove-x{background:transparent;border:0;cursor:pointer;}
+  .file-meta{flex:1;}
+  .file-type{line-height:1.5;}
+  @media(max-width:760px){.file-card{width:250px;} .file-type{white-space:nowrap;}}
+  @media(max-width:760px){.toolbar-controls{flex-wrap:wrap;} .viewer-toolbar .title{max-width:100%;}}
+</style>
+<link rel="stylesheet" href="design.css">
+</head>
+<body>
+
+<header>
+  <div class="title-row">
+    <img class="brand-logo" src="logo.png" alt="" width="52" height="52"><div class="brand-copy"><h1>Nova <span>View</span></h1><span class="brand-subtitle">Seu espaço para documentos</span></div>
+    <span class="net-status" id="netStatus"><span class="dot"></span>Offline</span>
+  </div>
+  <div class="actions"><button id="fileHelpBtn" type="button" onclick="showFileHelp()">Abrir com / permissões</button>
+
+    <button id="installBtn" aria-label="Instalar Nova View">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/></svg>
+      <span class="install-label">Instalar Nova View</span>
+    </button>
+    <input type="file" id="fileInput" multiple accept=".pdf,.xlsx,.xls,.docx">
+    <button id="addBtn">+ Adicionar arquivo</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside id="fileList" aria-label="Arquivos abertos">
+    <div class="empty-hint"><span class="empty-symbol" aria-hidden="true">▤</span><strong>Sua biblioteca começa aqui</strong><span>Os arquivos que você abrir<br>aparecerão neste espaço.</span></div>
+  </aside>
+  <main id="viewerArea">
+<div class="dropzone" id="dropzone">
+  <div class="workspace-tag"><span></span> SEU VISUALIZADOR PESSOAL</div>
+  <img class="hero-logo" src="logo.png" alt="Logo Nova View" width="144" height="144">
+  <div class="big">Seus arquivos.<br><span>Uma nova perspectiva.</span></div>
+  <p class="hero-description">Abra, explore e converta seus documentos<br class="desktop-break"> em um só lugar, direto no navegador.</p>
+  <button class="hero-open" type="button">＋ Escolher arquivos <span aria-hidden="true">↗</span></button>
+  <p class="drop-hint">Arraste um arquivo aqui <span>· até 50 MB por arquivo</span></p>
+  <div class="format-grid"><div><span class="format-icon pdf">PDF</span><strong>Documentos PDF</strong><small>Página por página</small></div><div><span class="format-icon xlsx">XLS</span><strong>Planilhas Excel</strong><small>Explore suas abas</small></div><div><span class="format-icon docx">DOC</span><strong>Documentos Word</strong><small>Leitura simplificada</small></div></div>
+  <div class="privacy-note"><span aria-hidden="true">◈</span> Arquivos locais processados no seu navegador</div>
+</div>
+  </main>
+</div>
+<div id="printSandbox" style="position:fixed; left:-9999px; top:0; width:800px;"></div>
+
+<script src="vendor/pdf-lib.min.js"></script>
+<script src="editing.js"></script>
+<script>
+if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+
+const state = {
+  files: [],      // {id, name, ext, arrayBuffer, pdfDoc, pageNum, sheets, activeSheet}
+  activeId: null,
+};
+
+const fileListEl = document.getElementById('fileList');
+const viewerArea = document.getElementById('viewerArea');
+const fileInput = document.getElementById('fileInput');
+const addBtn = document.getElementById('addBtn');
+const dropzone = document.getElementById('dropzone');
+const emptyViewerHtml = viewerArea.innerHTML;
+viewerArea.addEventListener('click', e => { if(e.target.closest('.hero-open')) chooseLocalFiles(); });
+
+addBtn.addEventListener('click', () => chooseLocalFiles());
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+['dragover','dragleave','drop'].forEach(evt => {
+  document.body.addEventListener(evt, e => e.preventDefault());
+});
+document.body.addEventListener('dragover', () => viewerArea.classList.add('drag-over'));
+document.body.addEventListener('dragleave', () => viewerArea.classList.remove('drag-over'));
+document.body.addEventListener('drop', e => {
+  viewerArea.classList.remove('drag-over');
+  handleFiles(e.dataTransfer.files);
+});
+
+function extOf(name){
+  const parts = name.split('.');
+  return parts[parts.length-1].toLowerCase();
+}
+
+let importQueue = Promise.resolve();
+function handleFiles(raw){
+  const files = Array.from(raw);
+  fileInput.value = '';
+  importQueue = importQueue.then(async () => {
+    for(const file of files){
+      const ext = extOf(file.name);
+      if(!['pdf','xlsx','xls','docx'].includes(ext)){
+        showToast('Formato não suportado: ' + escapeHtml(file.name) + '. Use PDF, XLSX, XLS ou DOCX.'); continue;
+      }
+      if(!file.size || file.size > 50 * 1024 * 1024){
+        showToast('O arquivo deve ter conteúdo e no máximo 50 MB: ' + escapeHtml(file.name)); continue;
+      }
+      try { addRecord(file.name, ext, await file.arrayBuffer()); }
+      catch(err){ showToast('Falha ao ler ' + escapeHtml(file.name)); }
+    }
+  });
+  return importQueue;
+}
+
+// Adiciona um arquivo já carregado (do disco ou do Drive) à lista e abre.
+function addRecord(name, ext, buffer, handle = null){
+  const id = 'f' + Date.now() + Math.random().toString(36).slice(2,7);
+  const record = { id, name, ext, buffer, handle, sourceBuffer: buffer.slice(0), originalBuffer: buffer.slice(0), dirty: false, zoom: 1, pageNum: 1, numPages: null, pdfDoc: null, sheets: null, activeSheet: 0 };
+  state.files.push(record);
+  renderFileList();
+  openFile(id);
+  return id;
+}
+
+function showToast(html, timeout = 6000){
+  const existing = document.querySelector('.toast');
+  if(existing) existing.remove();
+  const el = document.createElement('div');
+  el.className = 'toast'; el.setAttribute('role', 'status');
+  el.innerHTML = html;
+  document.body.appendChild(el);
+  if(timeout) setTimeout(() => el.remove(), timeout);
+}
+
+function renderFileList(){
+  if(state.files.length === 0){
+    fileListEl.innerHTML = '<div class="empty-hint"><span class="empty-symbol" aria-hidden="true">▤</span><strong>Sua biblioteca começa aqui</strong><span>Os arquivos que você abrir<br>aparecerão neste espaço.</span></div>';
+    return;
+  }
+  fileListEl.innerHTML = '<div class="library-heading">ARQUIVOS ABERTOS <span>' + state.files.length + '</span></div>';
+  state.files.forEach(rec => {
+    const card = document.createElement('div');
+    card.tabIndex = 0;
+    card.setAttribute('aria-label', rec.name);
+    card.addEventListener('keydown', e => { if(e.target === card && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); openFile(rec.id); } });
+    card.className = 'file-card' + (rec.id === state.activeId ? ' active' : '');
+    const badgeClass = rec.ext === 'pdf' ? 'pdf' : (rec.ext === 'docx' ? 'docx' : 'xlsx');
+    const badgeLabel = rec.ext === 'pdf' ? 'PDF' : (rec.ext === 'docx' ? 'DOC' : 'XLS');
+    const typeLabel = rec.ext === 'pdf' ? 'Documento PDF' : (rec.ext === 'docx' ? 'Documento Word' : 'Planilha Excel');
+    card.innerHTML = `
+      <div class="badge ${badgeClass}">${badgeLabel}</div>
+      <div class="file-meta">
+        <div class="file-name">${escapeHtml(rec.name)}${rec.dirty ? ' •' : ''}</div>
+        <div class="file-type">${typeLabel} · ${(rec.buffer.byteLength / 1024 / 1024).toFixed(2)} MB</div>
+      </div>
+      <button class="remove-x" title="Remover" aria-label="Remover arquivo">&times;</button>
+    `;
+    card.addEventListener('click', (e) => {
+      if(e.target.classList.contains('remove-x')){
+        removeFile(rec.id);
+        e.stopPropagation();
+        return;
+      }
+      openFile(rec.id);
+    });
+    fileListEl.appendChild(card);
+  });
+}
+
+function removeFile(id){
+  const closing = state.files.find(f => f.id === id);
+  if(closing?.dirty && !confirm('Este arquivo tem alterações não salvas. Fechar e descartar essas alterações?')) return;
+  const removed = state.files.find(f => f.id === id);
+  removed?.renderTask?.cancel();
+  removed?.pdfDoc?.destroy();
+  state.files = state.files.filter(f => f.id !== id);
+  if(state.activeId === id){
+    state.activeId = null;
+    viewerArea.innerHTML = emptyViewerHtml;
+  }
+  if(!state.activeId && state.files.length) openFile(state.files[state.files.length - 1].id);
+  renderFileList();
+}
+
+function escapeHtml(str){
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+const CONVERT_TARGETS = {
+  pdf:  [ ['docx','Word (.docx)'], ['xlsx','Excel (.xlsx)'], ['txt','Texto (.txt)'] ],
+  xlsx: [ ['pdf','PDF (.pdf)'], ['docx','Word (.docx)'], ['csv','CSV (.csv)'] ],
+  xls:  [ ['pdf','PDF (.pdf)'], ['docx','Word (.docx)'], ['csv','CSV (.csv)'] ],
+  docx: [ ['pdf','PDF (.pdf)'], ['xlsx','Excel (.xlsx)'], ['txt','Texto (.txt)'] ],
+};
+
+function convertGroupHtml(rec){
+  const opts = CONVERT_TARGETS[rec.ext] || [];
+  if(opts.length === 0) return '';
+  const optionsHtml = opts.map(([val, label]) => `<option value="${val}">${label}</option>`).join('');
+  return `
+    <div class="convert-group">
+      <select id="convertTarget">${optionsHtml}</select>
+      <button id="convertBtn">Converter</button>
+    </div>
+  `;
+}
+
+function safeDocumentHtml(html){
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  const allowed = new Set('P DIV SPAN H1 H2 H3 H4 H5 H6 BR HR STRONG B EM I U S SUB SUP UL OL LI TABLE THEAD TBODY TFOOT TR TH TD CAPTION COLGROUP COL BLOCKQUOTE PRE CODE A IMG'.split(' '));
+  for(const el of Array.from(parsed.body.querySelectorAll('*'))){
+    if(!allowed.has(el.tagName)){ el.remove(); continue; }
+    const source = el.getAttribute('src') || '';
+    for(const attr of Array.from(el.attributes)){
+      if(!['colspan','rowspan','alt','title'].includes(attr.name)) el.removeAttribute(attr.name);
+    }
+    if(el.tagName === 'IMG' && /^data:image\/(png|jpeg|gif|webp);base64,/i.test(source)) el.setAttribute('src', source);
+  }
+  return parsed.body.innerHTML;
+}
+
+function wireConvertGroup(rec){
+  attachFileActions(rec);
+  const toolbar = viewerArea.querySelector('.toolbar-controls');
+  const download = document.createElement('button');
+  download.textContent = 'Baixar original';
+  download.onclick = () => downloadBlob(new Blob([rec.originalBuffer]), rec.name);
+  toolbar?.prepend(download);
+  const btn = document.getElementById('convertBtn');
+  if(!btn) return;
+  btn.addEventListener('click', () => {
+    const target = document.getElementById('convertTarget').value;
+    runConversion(rec, target, btn);
+  });
+}
+
+async function runConversion(rec, target, btn){
+  const originalLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Convertendo…';
+  try{
+    await convertFile(rec, target);
+    showToast(`Conversão pronta — o download deve começar em instantes.`, 4000);
+  }catch(err){
+    showToast(`Não foi possível converter para este formato.`, 5000);
+  }finally{
+    btn.disabled = false;
+    btn.textContent = originalLabel;
+  }
+}
+
+function baseName(name){
+  return name.replace(/\.[^.]+$/, '');
+}
+
+function downloadBlob(blob, filename){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+async function convertFile(rec, target){
+  if(rec.ext === 'pdf') return convertFromPdf(rec, target);
+  if(rec.ext === 'xlsx' || rec.ext === 'xls') return convertFromXlsx(rec, target);
+  if(rec.ext === 'docx') return convertFromDocx(rec, target);
+  throw new Error('Formato de origem não suportado');
+}
+
+// ---- extração de texto de PDF (reaproveitada por PDF -> docx/xlsx/txt) ----
+async function extractPdfText(rec){
+  const bufCopy = rec.buffer.slice(0);
+  const loadingTask = pdfjsLib.getDocument({ data: bufCopy, isEvalSupported: false });
+  const pdf = await loadingTask.promise;
+  const pageTexts = [];
+  for(let i = 1; i <= pdf.numPages; i++){
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const lines = {};
+    content.items.forEach(item => {
+      const y = Math.round(item.transform[5]);
+      (lines[y] = lines[y] || []).push(item.str);
+    });
+    const orderedY = Object.keys(lines).map(Number).sort((a,b) => b - a);
+    pageTexts.push(orderedY.map(y => lines[y].join(' ')).join('\n'));
+  }
+  return pageTexts;
+}
+
+async function convertFromPdf(rec, target){
+  const pageTexts = await extractPdfText(rec);
+  const fullText = pageTexts.join('\n\n');
+
+  if(target === 'txt'){
+    downloadBlob(new Blob([fullText], { type: 'text/plain' }), baseName(rec.name) + '.txt');
+    return;
+  }
+  if(target === 'docx'){
+    const { Document, Packer, Paragraph } = docx;
+    const paragraphs = fullText.split('\n').map(line => new Paragraph(line));
+    const doc = new Document({ sections: [{ children: paragraphs }] });
+    const blob = await Packer.toBlob(doc);
+    downloadBlob(blob, baseName(rec.name) + '.docx');
+    return;
+  }
+  if(target === 'xlsx'){
+    const rows = fullText.split('\n').map(line => [line]);
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Texto extraído');
+    const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+    downloadBlob(new Blob([out], { type: 'application/octet-stream' }), baseName(rec.name) + '.xlsx');
+    return;
+  }
+}
+
+// ---- XLSX -> pdf / docx / csv ----
+function getWorkbook(rec){
+  if(!rec._wb) rec._wb = XLSX.read(rec.buffer, { type: 'array' });
+  return rec._wb;
+}
+
+async function convertFromXlsx(rec, target){
+  const wb = getWorkbook(rec);
+
+  if(target === 'csv'){
+    const firstSheet = wb.SheetNames[rec.activeSheet || 0];
+    const csv = XLSX.utils.sheet_to_csv(wb.Sheets[firstSheet]);
+    downloadBlob(new Blob([csv], { type: 'text/csv' }), baseName(rec.name) + '.csv');
+    return;
+  }
+
+  if(target === 'pdf'){
+    const container = document.getElementById('printSandbox');
+    container.innerHTML = wb.SheetNames.map(name => `
+      <h3 style="font-family:sans-serif;">${escapeHtml(name)}</h3>
+      ${safeDocumentHtml(XLSX.utils.sheet_to_html(wb.Sheets[name]))}
+    `).join('<div style="page-break-after:always;"></div>');
+    container.querySelectorAll('table').forEach(t => {
+      t.style.borderCollapse = 'collapse';
+      t.querySelectorAll('td,th').forEach(c => { c.style.border = '1px solid #ccc'; c.style.padding = '4px 8px'; c.style.fontSize='12px'; c.style.fontFamily='sans-serif'; });
+    });
+    await html2pdf().set({ margin: 10, filename: baseName(rec.name) + '.pdf', html2canvas: { scale: 2 } }).from(container).save();
+    container.innerHTML = '';
+    return;
+  }
+
+  if(target === 'docx'){
+    const { Document, Packer, Paragraph, Table, TableRow, TableCell, HeadingLevel } = docx;
+    const sections = wb.SheetNames.map(name => {
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' });
+      const rows = aoa.map(r => new TableRow({
+        children: r.map(cell => new TableCell({ children: [new Paragraph(String(cell))] }))
+      }));
+      const children = [ new Paragraph({ text: name, heading: HeadingLevel.HEADING_2 }) ];
+      if(rows.length) children.push(new Table({ rows }));
+      return children;
+    }).flat();
+    const doc = new Document({ sections: [{ children: sections }] });
+    const blob = await Packer.toBlob(doc);
+    downloadBlob(blob, baseName(rec.name) + '.docx');
+    return;
+  }
+}
+
+// ---- DOCX -> pdf / xlsx / txt ----
+async function convertFromDocx(rec, target){
+  if(target === 'txt'){
+    const result = await mammoth.extractRawText({ arrayBuffer: rec.buffer.slice(0) });
+    downloadBlob(new Blob([result.value], { type: 'text/plain' }), baseName(rec.name) + '.txt');
+    return;
+  }
+  if(target === 'xlsx'){
+    const result = await mammoth.extractRawText({ arrayBuffer: rec.buffer.slice(0) });
+    const rows = result.value.split('\n').map(line => [line]);
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Texto extraído');
+    const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+    downloadBlob(new Blob([out], { type: 'application/octet-stream' }), baseName(rec.name) + '.xlsx');
+    return;
+  }
+  if(target === 'pdf'){
+    const result = await mammoth.convertToHtml({ arrayBuffer: rec.buffer.slice(0) });
+    const container = document.getElementById('printSandbox');
+    container.innerHTML = `<div style="font-family:sans-serif; font-size:13px; line-height:1.5;">${safeDocumentHtml(result.value)}</div>`;
+    await html2pdf().set({ margin: 15, filename: baseName(rec.name) + '.pdf', html2canvas: { scale: 2 } }).from(container).save();
+    container.innerHTML = '';
+    return;
+  }
+}
+
+let viewVersion = 0;
+function openFile(id){
+  viewVersion++;
+  state.activeId = id;
+  renderFileList();
+  const rec = state.files.find(f => f.id === id);
+  if(!rec) return;
+
+  viewerArea.innerHTML = `<div class="loading">Abrindo ${escapeHtml(rec.name)}…</div>`;
+
+  if(rec.ext === 'pdf'){
+    renderPdf(rec);
+  } else if(rec.ext === 'xlsx' || rec.ext === 'xls'){
+    renderXlsx(rec);
+  } else if(rec.ext === 'docx'){
+    renderDocx(rec);
+  }
+}
+
+async function renderPdf(rec){
+  const version = viewVersion;
+  try{
+    if(!rec.pdfDoc){
+      const bufCopy = rec.buffer.slice(0);
+      rec.loadingTask ||= pdfjsLib.getDocument({ data: bufCopy, isEvalSupported: false });
+      rec.pdfDoc = await rec.loadingTask.promise;
+      rec.numPages = rec.pdfDoc.numPages;
+    }
+    if(version !== viewVersion || state.activeId !== rec.id) return;
+    buildPdfShell(rec);
+    await drawPdfPage(rec);
+  }catch(err){
+    if(version !== viewVersion || state.activeId !== rec.id) return;
+    viewerArea.innerHTML = `<div class="error-box">Não foi possível abrir este PDF.<br><span style="color:#666;font-size:0.8rem;">${escapeHtml(err.message||'')}</span></div>`;
+  }
+}
+
+function buildPdfShell(rec){
+  viewerArea.innerHTML = `
+    <div class="viewer-toolbar">
+      <div class="title">${escapeHtml(rec.name)}</div>
+      <div class="toolbar-controls">
+        <button id="prevPage">‹ Anterior</button>
+        <button id="zoomOut" aria-label="Diminuir zoom">−</button><button id="zoomReset" title="Ajustar à largura">Ajustar</button><button id="zoomIn" aria-label="Aumentar zoom">+</button>
+        <span id="pageIndicator">Página ${rec.pageNum} de ${rec.numPages}</span>
+        <button id="nextPage">Próxima ›</button>
+        ${convertGroupHtml(rec)}
+      </div>
+    </div>
+    <div class="paper"><div class="pdf-page-wrap"><canvas id="pdfCanvas"></canvas></div></div>
+  `;
+  for(const [id, delta] of [['zoomOut', -0.25], ['zoomIn', 0.25], ['zoomReset', 0]]){
+    document.getElementById(id).onclick = () => { rec.zoom = delta ? Math.min(3, Math.max(0.5, rec.zoom + delta)) : 1; drawPdfPage(rec); };
+  }
+  document.getElementById('prevPage').addEventListener('click', () => {
+    if(rec.pageNum > 1){ rec.pageNum--; drawPdfPage(rec); }
+  });
+  document.getElementById('nextPage').addEventListener('click', () => {
+    if(rec.pageNum < rec.numPages){ rec.pageNum++; drawPdfPage(rec); }
+  });
+  wireConvertGroup(rec);
+  updatePdfButtons(rec);
+}
+
+function updatePdfButtons(rec){
+  const prev = document.getElementById('prevPage');
+  const next = document.getElementById('nextPage');
+  if(prev) prev.disabled = rec.pageNum <= 1;
+  if(next) next.disabled = rec.pageNum >= rec.numPages;
+  const ind = document.getElementById('pageIndicator');
+  if(ind) ind.textContent = `Página ${rec.pageNum} de ${rec.numPages}`;
+}
+
+async function drawPdfPage(rec){
+  const version = viewVersion;
+  const seq = rec.drawSeq = (rec.drawSeq || 0) + 1;
+  rec.renderTask?.cancel();
+  try {
+    const page = await rec.pdfDoc.getPage(rec.pageNum);
+    if(version !== viewVersion || state.activeId !== rec.id || seq !== rec.drawSeq) return;
+    const canvas = document.getElementById('pdfCanvas');
+    if(!canvas) return;
+    const width = Math.max(160, Math.min(850, viewerArea.clientWidth - 48));
+    const viewport = page.getViewport({ scale: width / page.getViewport({scale:1}).width * rec.zoom });
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(viewport.width * ratio);
+    canvas.height = Math.floor(viewport.height * ratio);
+    canvas.style.width = viewport.width + 'px';
+    canvas.style.height = viewport.height + 'px';
+    rec.renderTask = page.render({canvasContext: canvas.getContext('2d'), viewport, transform: [ratio,0,0,ratio,0,0]});
+    await rec.renderTask.promise;
+    if(version === viewVersion) updatePdfButtons(rec);
+  } catch(err){
+    if(err.name !== 'RenderingCancelledException' && version === viewVersion && state.activeId === rec.id) showToast('Não foi possível desenhar a página.');
+  }
+}
+
+// Redesenha a página do PDF ao redimensionar a janela (ex: girar o celular).
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const rec = state.files.find(f => f.id === state.activeId);
+    if(rec && rec.ext === 'pdf' && rec.pdfDoc) drawPdfPage(rec);
+  }, 250);
+});
+
+function renderXlsx(rec){
+  try{
+    if(!rec.sheets){
+      const wb = getWorkbook(rec);
+      rec.sheets = wb.SheetNames.map(name => ({
+        name,
+        html: XLSX.utils.sheet_to_html(wb.Sheets[name], { editable: false })
+      }));
+      rec.activeSheet = Math.min(rec.activeSheet || 0, rec.sheets.length - 1);
+    }
+    buildXlsxShell(rec);
+  }catch(err){
+    viewerArea.innerHTML = `<div class="error-box">Não foi possível abrir esta planilha.<br><span style="color:#666;font-size:0.8rem;">${escapeHtml(err.message||'')}</span></div>`;
+  }
+}
+
+function buildXlsxShell(rec){
+  const tabs = rec.sheets.map((s, i) =>
+    `<div class="sheet-tab${i===rec.activeSheet?' active':''}" data-idx="${i}">${escapeHtml(s.name)}</div>`
+  ).join('');
+  viewerArea.innerHTML = `
+    <div class="viewer-toolbar">
+      <div class="title">${escapeHtml(rec.name)}</div>
+      <div class="toolbar-controls">
+        <span>${rec.sheets.length} aba(s)</span>
+        ${convertGroupHtml(rec)}
+      </div>
+    </div>
+    <div class="paper">
+      <div class="sheet-tabs">${tabs}</div>
+      <div class="sheet-table-wrap" id="sheetTableWrap"></div>
+    </div>
+  `;
+  document.querySelectorAll('.sheet-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      rec.activeSheet = parseInt(tab.dataset.idx, 10);
+      buildXlsxShell(rec);
+    });
+  });
+  wireConvertGroup(rec);
+  const wrap = document.getElementById('sheetTableWrap');
+  wrap.innerHTML = safeDocumentHtml(rec.sheets[rec.activeSheet].html);
+  const t = wrap.querySelector('table');
+  if(t) t.classList.add('xlsx-table');
+}
+
+function renderDocx(rec){
+  const version = viewVersion;
+  if(!window.mammoth){ showToast("Leitor Word indisponível. Conecte-se à internet e recarregue."); return; }
+  mammoth.convertToHtml({ arrayBuffer: rec.buffer.slice(0) })
+    .then(result => {
+      if(version !== viewVersion || state.activeId !== rec.id) return;
+      viewerArea.innerHTML = `
+        <div class="viewer-toolbar">
+          <div class="title">${escapeHtml(rec.name)}</div>
+          <div class="toolbar-controls">${convertGroupHtml(rec)}</div>
+        </div>
+        <div class="paper"><div class="docx-content">${safeDocumentHtml(result.value)}</div></div>
+      `;
+      wireConvertGroup(rec);
+    })
+    .catch(err => {
+      if(version !== viewVersion || state.activeId !== rec.id) return;
+      viewerArea.innerHTML = `<div class="error-box">Não foi possível abrir este documento.<br><span style="color:#666;font-size:0.8rem;">${escapeHtml(err.message||'')}</span></div>`;
+    });
+}
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js').catch(err => {
+      console.warn('Service worker não registrado:', err);
+    });
+  });
+}
+
+/* ---------------- Status de conexão ---------------- */
+const netStatusEl = document.getElementById('netStatus');
+
+function updateNetStatus(){
+  const offline = !navigator.onLine;
+  netStatusEl.classList.toggle('show', offline);
+}
+
+window.addEventListener('online', () => {
+  updateNetStatus();
+  showToast('Conexão restabelecida.', 2500);
+});
+window.addEventListener('offline', () => {
+  updateNetStatus();
+  showToast('Você está offline — arquivos já abertos continuam funcionando normalmente. Abertura local, edição e conversões seguem disponíveis.', 6000);
+});
+updateNetStatus();
+
+/* ---------------- Abrir com o Nova View (file_handlers) ----------------
+   Quando o app está instalado e o usuário escolhe "Abrir com > Nova View"
+   num PDF/Excel/Word pelo sistema operacional (Windows/macOS/ChromeOS).
+------------------------------------------------------------------------- */
+if ('launchQueue' in window){
+  window.launchQueue.setConsumer(async (launchParams) => {
+    if(!launchParams.files || launchParams.files.length === 0) return;
+    for(const handle of launchParams.files){
+      try{
+        const file = await handle.getFile();
+        const ext = extOf(file.name);
+        if(!['pdf','xlsx','xls','docx'].includes(ext)) continue;
+        const buffer = await file.arrayBuffer();
+        addRecord(file.name, ext, buffer, handle);
+      }catch(err){
+        showToast('Não foi possível abrir um dos arquivos recebidos.');
+      }
+    }
+  });
+}
+
+/* ---------------- Arquivo recebido por compartilhamento (share_target) ----
+   No Android, ao compartilhar um arquivo com o Nova View instalado, o
+   service worker guarda os arquivos num cache temporário e redireciona
+   para cá com ?share=1 — buscamos, abrimos e limpamos o cache.
+------------------------------------------------------------------------- */
+async function checkIncomingShare(){
+  const params = new URLSearchParams(location.search);
+  if(params.get('share') !== '1') return;
+  history.replaceState(null, '', location.pathname);
+  if(!('caches' in window)) return;
+
+  try{
+    const cache = await caches.open('nova-view-shared-files');
+    const indexResp = await cache.match('./__shared__/index');
+    if(!indexResp) return;
+    const index = await indexResp.json();
+
+    for(const entry of index){
+      const resp = await cache.match(entry.key);
+      if(!resp) continue;
+      const buffer = await resp.arrayBuffer();
+      const ext = extOf(entry.name);
+      if(['pdf','xlsx','xls','docx'].includes(ext)){
+        addRecord(entry.name, ext, buffer);
+      }
+      await cache.delete(entry.key);
+    }
+    await cache.delete('./__shared__/index');
+  }catch(err){
+    showToast('Não foi possível importar o arquivo compartilhado.');
+  }
+}
+checkIncomingShare();
+
+/* ---------------- Instalar o app ---------------- */
+const installBtn = document.getElementById('installBtn');
+
+function isStandalone(){
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function isIOS(){
+  return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+if(!isStandalone()){
+  installBtn.classList.add('show');
+  if(isIOS()){
+    // iOS/Safari não dispara beforeinstallprompt; mostramos o botão com instruções manuais.
+    installBtn.classList.add('show');
+    installBtn.addEventListener('click', () => {
+      showToast('No Safari, toque no ícone de compartilhar (□ com seta ↑) e depois em "Adicionar à Tela de Início".', 7000);
+    });
+  } else {
+    // O evento pode já ter chegado antes deste script rodar (capturado no <head>).
+    if(window.__nvInstallPrompt){
+      installBtn.classList.add('show');
+    }
+    document.addEventListener('nv-install-available', () => {
+      installBtn.classList.add('show');
+    });
+
+    installBtn.addEventListener('click', async () => {
+      const promptEvent = window.__nvInstallPrompt;
+      if(!promptEvent){
+        if(location.protocol === 'file:'){
+          showToast('Para instalar, extraia o ZIP e execute start.bat. Abra o endereço http://localhost:5583 e clique em Instalar Nova View novamente.', 12000);
+        } else if(!window.isSecureContext){
+          showToast('A instalação exige um endereço HTTPS ou localhost. Abra o aplicativo por um desses endereços e tente novamente.', 10000);
+        } else {
+          showToast('Abra o menu do navegador e procure “Instalar aplicativo” ou “Adicionar à tela inicial”. Se a opção não aparecer, tente no Chrome ou Edge. Caso já esteja instalado, abra o Nova View pela lista de aplicativos.', 12000);
+        }
+        return;
+      }
+      installBtn.disabled = true;
+      try{
+        await promptEvent.prompt();
+        const { outcome } = await promptEvent.userChoice;
+        if(outcome === 'accepted'){
+          installBtn.classList.remove('show');
+        }
+      }catch(err){
+        showToast('Não foi possível abrir a instalação. Tente pelo menu do navegador.', 8000);
+      }finally{
+        window.__nvInstallPrompt = null;
+        installBtn.disabled = false;
+      }
+    });
+  }
+}
+
+document.addEventListener('nv-install-done', () => {
+  installBtn.classList.remove('show');
+  window.__nvInstallPrompt = null;
+  showToast('Nova View instalado — já dá pra abrir direto da tela inicial.', 4000);
+});
+</script>
+
+</body>
+</html>
+
