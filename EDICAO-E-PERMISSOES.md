@@ -31,3 +31,4 @@ Para garantir a experiência nativa “Abrir com” em todos os dispositivos And
 ## Publicação
 
 Publique toda a pasta, inclusive editing.js, design.css e vendor. O cache foi atualizado para incluir a biblioteca de edição PDF. Não é necessário servidor de dados ou Google Drive. O uso offline depende de a instalação do cache terminar com sucesso.
+

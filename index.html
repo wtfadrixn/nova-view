@@ -501,7 +501,7 @@
   <div class="big">Seus arquivos.<br><span>Uma nova perspectiva.</span></div>
   <p class="hero-description">Abra, explore e converta seus documentos<br class="desktop-break"> em um só lugar, direto no navegador.</p>
   <button class="hero-open" type="button">＋ Escolher arquivos <span aria-hidden="true">↗</span></button>
-  <p class="drop-hint">Arraste um arquivo aqui <span>· até 50 MB por arquivo</span></p>
+  <p class="drop-hint">Arraste um arquivo aqui <span>· até 200 MB por arquivo</span></p>
   <div class="format-grid"><div><span class="format-icon pdf">PDF</span><strong>Documentos PDF</strong><small>Página por página</small></div><div><span class="format-icon xlsx">XLS</span><strong>Planilhas Excel</strong><small>Explore suas abas</small></div><div><span class="format-icon docx">DOC</span><strong>Documentos Word</strong><small>Leitura simplificada</small></div></div>
   <div class="privacy-note"><span aria-hidden="true">◈</span> Arquivos locais processados no seu navegador</div>
 </div>
@@ -555,8 +555,8 @@ function handleFiles(raw){
       if(!['pdf','xlsx','xls','docx'].includes(ext)){
         showToast('Formato não suportado: ' + escapeHtml(file.name) + '. Use PDF, XLSX, XLS ou DOCX.'); continue;
       }
-      if(!file.size || file.size > 50 * 1024 * 1024){
-        showToast('O arquivo deve ter conteúdo e no máximo 50 MB: ' + escapeHtml(file.name)); continue;
+      if(!file.size || file.size > MAX_FILE_BYTES){
+        showToast('O arquivo deve ter conteúdo e no máximo 200 MB: ' + escapeHtml(file.name)); continue;
       }
       try { addRecord(file.name, ext, await file.arrayBuffer()); }
       catch(err){ showToast('Falha ao ler ' + escapeHtml(file.name)); }
@@ -567,8 +567,9 @@ function handleFiles(raw){
 
 // Adiciona um arquivo já carregado (do disco ou do Drive) à lista e abre.
 function addRecord(name, ext, buffer, handle = null){
+  if(!buffer.byteLength || buffer.byteLength > MAX_FILE_BYTES){showToast("O arquivo deve ter conteúdo e no máximo 200 MB.");return null;}
   const id = 'f' + Date.now() + Math.random().toString(36).slice(2,7);
-  const record = { id, name, ext, buffer, handle, sourceBuffer: buffer.slice(0), originalBuffer: buffer.slice(0), dirty: false, zoom: 1, pageNum: 1, numPages: null, pdfDoc: null, sheets: null, activeSheet: 0 };
+  const record = { id, name, ext, buffer, handle, sourceBuffer: buffer, originalBuffer: buffer, dirty: false, zoom: 1, pageNum: 1, numPages: null, pdfDoc: null, sheets: null, activeSheet: 0 };
   state.files.push(record);
   renderFileList();
   openFile(id);
@@ -1059,6 +1060,7 @@ if ('launchQueue' in window){
     for(const handle of launchParams.files){
       try{
         const file = await handle.getFile();
+        if(!file.size || file.size > MAX_FILE_BYTES){showToast("O arquivo deve ter conteúdo e no máximo 200 MB.");continue;}
         const ext = extOf(file.name);
         if(!['pdf','xlsx','xls','docx'].includes(ext)) continue;
         const buffer = await file.arrayBuffer();

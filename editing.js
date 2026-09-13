@@ -1,3 +1,4 @@
+const MAX_FILE_BYTES = 200 * 1024 * 1024;
 'use strict';
 const supportedFileTypes=[{description:'Documentos',accept:{'application/pdf':['.pdf'],'application/vnd.openxmlformats-officedocument.wordprocessingml.document':['.docx'],'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx'],'application/vnd.ms-excel':['.xls']}}];
 async function chooseLocalFiles(){
@@ -6,7 +7,7 @@ async function chooseLocalFiles(){
     const handles=await window.showOpenFilePicker({multiple:true,types:supportedFileTypes});
     for(const handle of handles){
       const file=await handle.getFile();
-      if(!file.size || file.size>50*1024*1024 || !['pdf','docx','xlsx','xls'].includes(extOf(file.name))){showToast('Escolha PDF, DOCX, XLSX ou XLS com conteúdo e até 50 MB.');continue;}
+      if(!file.size || file.size>MAX_FILE_BYTES || !['pdf','docx','xlsx','xls'].includes(extOf(file.name))){showToast('Escolha PDF, DOCX, XLSX ou XLS com conteúdo e até 200 MB.');continue;}
       addRecord(file.name,extOf(file.name),await file.arrayBuffer(),handle);
     }
   }catch(e){if(e.name!=='AbortError')showToast('Não foi possível abrir o seletor de arquivos. Tente novamente.');}
@@ -47,7 +48,7 @@ async function saveCopy(rec,name=rec.name){
       if(rec.handle && await handle.isSameEntry(rec.handle)){showToast('Para substituir este arquivo, use Salvar no original.');return false;}
       const writer=await handle.createWritable();
       try{await writer.write(rec.buffer);await writer.close();}catch(e){await writer.abort().catch(()=>{});throw e;}
-      rec.handle=handle;rec.name=handle.name;rec.sourceBuffer=rec.buffer.slice(0);rec.dirty=false;
+      rec.handle=handle;rec.name=handle.name;rec.sourceBuffer=rec.buffer;rec.dirty=false;
       if(state.activeId===rec.id)openFile(rec.id);else renderFileList();
       showToast('Cópia salva. O arquivo anterior foi preservado.');
     }else{
@@ -69,7 +70,7 @@ function confirmSaveOriginal(rec){
       if(current.length!==expected.length || !current.every((v,i)=>v===expected[i])){showToast('O original mudou fora do app. Salve uma cópia para não sobrescrever essas mudanças.',10000);return;}
       const writer=await rec.handle.createWritable();
       try{await writer.write(rec.buffer);await writer.close();}catch(err){await writer.abort().catch(()=>{});throw err;}
-      rec.sourceBuffer=rec.buffer.slice(0);rec.dirty=false;d.close();
+      rec.sourceBuffer=rec.buffer;rec.dirty=false;d.close();
       if(state.activeId===rec.id)openFile(rec.id);else renderFileList();showToast('Arquivo salvo com sua autorização.');
     }catch(err){showToast('Não foi possível gravar. Suas alterações continuam no app.');}
     finally{btn.disabled=false;}
