@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nova-view-v17';
+const CACHE_NAME = 'nova-view-v18';
 const SHARE_CACHE = 'nova-view-shared-files';
 
 // Arquivos do proprio app - precisam sempre existir no cache.

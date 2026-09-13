@@ -1122,8 +1122,9 @@ if(!isStandalone()){
   if(isIOS()){
     // iOS/Safari não dispara beforeinstallprompt; mostramos o botão com instruções manuais.
     installBtn.classList.add('show');
+    installBtn.querySelector('.install-label').textContent = 'Instalar no iPhone/iPad';
     installBtn.addEventListener('click', () => {
-      showToast('No Safari, toque no ícone de compartilhar (□ com seta ↑) e depois em "Adicionar à Tela de Início".', 7000);
+      showIOSInstallGuide();
     });
   } else {
     // O evento pode já ter chegado antes deste script rodar (capturado no <head>).

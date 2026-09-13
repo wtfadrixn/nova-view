@@ -61,4 +61,8 @@ body.reading-mode .reading-bar{display:flex;position:fixed;top:0;left:0;right:0;
 .reading-bar button{background:#1b344d;color:#eaf2ff;border:1px solid #3a5570;border-radius:8px;padding:8px 12px;cursor:pointer;}
 .reading-bar button:disabled{opacity:.4;}
 .reading-pages{display:flex;align-items:center;gap:8px;font-size:12px;}
+.ios-install-brand{display:flex;align-items:center;gap:14px;margin-bottom:20px;font-size:15px;}
+.ios-install-steps{padding-left:23px;margin:0 0 20px;font-size:14px;line-height:1.7;color:#c8d8eb;}
+.ios-install-steps li{padding-left:6px;margin-bottom:14px;}
+@supports(padding:env(safe-area-inset-top)){header{padding-top:calc(18px + env(safe-area-inset-top));}#viewerArea{padding-bottom:calc(32px + env(safe-area-inset-bottom));}}
 @media(max-width:760px){.pdf-page-wrap{padding:10px;}.docx-content{overflow-wrap:anywhere;}.reading-bar button{font-size:12px;padding:8px;}}
