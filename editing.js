@@ -22,6 +22,7 @@ function showFileHelp(){
 }
 function attachFileActions(rec){
   const toolbar=viewerArea.querySelector('.toolbar-controls');if(!toolbar)return;
+  const full=document.createElement('button');full.textContent='Tela cheia';full.onclick=enterReadingMode;toolbar.prepend(full);
   for(const [label,action] of [['Editar',()=>editFile(rec)],['Salvar no original',()=>confirmSaveOriginal(rec)],['Salvar como…',()=>saveCopy(rec)],['Renomear cópia',()=>renameCopy(rec)]]){
     const b=document.createElement('button');b.textContent=label;
     b.onclick=action;toolbar.append(b);
@@ -119,4 +120,36 @@ async function editFile(rec){
   }catch(err){showToast('Não foi possível abrir o editor: '+escapeHtml(err.message));}
 }
 window.addEventListener('beforeunload',event=>{if(typeof state!=='undefined' && state.files.some(f=>f.dirty)){event.preventDefault();event.returnValue='';}});
+
+function updateReadingPages(){
+  const bar=document.querySelector('.reading-bar');if(!bar)return;
+  const rec=state.files.find(f=>f.id===state.activeId);
+  bar.querySelector('.reading-pages').hidden=rec?.ext!=='pdf';
+  bar.querySelector('.reading-pages').style.display=rec?.ext==='pdf'?'flex':'none';
+  bar.querySelector('[data-page="prev"]').disabled=!rec||rec.pageNum<=1;
+  bar.querySelector('[data-page="next"]').disabled=!rec||rec.pageNum>=rec.numPages;
+  bar.querySelector('.reading-count').textContent=rec?.ext==='pdf'?`${rec.pageNum} / ${rec.numPages}`:'';
+}
+function redrawReadingPdf(){
+  const rec=state.files.find(f=>f.id===state.activeId);
+  if(rec?.pdfDoc)requestAnimationFrame(()=>drawPdfPage(rec));
+}
+async function enterReadingMode(){
+  if(!document.querySelector('.reading-bar')){
+    const bar=document.createElement('div');bar.className='reading-bar';
+    bar.innerHTML='<button class="exit-reading">Sair da tela cheia</button><div class="reading-pages"><button data-page="prev" aria-label="Página anterior">‹</button><span class="reading-count"></span><button data-page="next" aria-label="Próxima página">›</button></div>';
+    document.body.append(bar);bar.querySelector('.exit-reading').onclick=exitReadingMode;
+    bar.querySelectorAll('[data-page]').forEach(btn=>btn.onclick=()=>{const rec=state.files.find(f=>f.id===state.activeId);if(!rec?.pdfDoc)return;rec.pageNum=Math.max(1,Math.min(rec.numPages,rec.pageNum+(btn.dataset.page==='next'?1:-1)));drawPdfPage(rec);viewerArea.scrollTop=0;updateReadingPages();});
+  }
+  document.body.classList.add('reading-mode');viewerArea.scrollTop=0;updateReadingPages();redrawReadingPdf();
+  try{if(document.documentElement.requestFullscreen && !document.fullscreenElement)await document.documentElement.requestFullscreen();}catch(e){/* Reading mode remains available when native fullscreen is unsupported. */}
+  document.querySelector('.exit-reading').focus();
+}
+async function exitReadingMode(){
+  document.body.classList.remove('reading-mode');
+  if(document.fullscreenElement)try{await document.exitFullscreen();}catch(e){}
+  redrawReadingPdf();
+}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement){document.body.classList.remove('reading-mode');redrawReadingPdf();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape' && document.body.classList.contains('reading-mode'))exitReadingMode();});
 
